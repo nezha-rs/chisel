@@ -503,6 +503,7 @@ CONFIG_FILE="/etc/chisel-client/env"
 . "$CONFIG_FILE"
 
 mkdir -p "$(dirname "$CHISEL_BIN")" 2>/dev/null || true
+CHISEL_RUNTIME_BIN="$CHISEL_BIN"
 
 has_cmd() {
     command -v "$1" >/dev/null 2>&1
@@ -523,28 +524,81 @@ download_to() {
     fi
 }
 
+free_kb() {
+    path="$1"
+    df -Pk "$path" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+has_space_for_asset() {
+    path="$1"
+
+    if [ -z "${CHISEL_ASSET_SIZE:-}" ] || [ "$CHISEL_ASSET_SIZE" -le 0 ] 2>/dev/null; then
+        return 0
+    fi
+
+    asset_kb=$(( (CHISEL_ASSET_SIZE + 1023) / 1024 ))
+    available_kb="$(free_kb "$path")"
+    [ -n "$available_kb" ] || return 1
+    [ "$available_kb" -ge "$asset_kb" ]
+}
+
 binary_ok() {
-    [ -s "$CHISEL_BIN" ] || return 1
-    [ -x "$CHISEL_BIN" ] || return 1
+    bin="$1"
+
+    [ -s "$bin" ] || return 1
+    [ -x "$bin" ] || return 1
 
     if [ -n "${CHISEL_ASSET_SIZE:-}" ] && [ "$CHISEL_ASSET_SIZE" -gt 0 ] 2>/dev/null; then
-        actual_size="$(wc -c < "$CHISEL_BIN" | tr -d ' ')"
+        actual_size="$(wc -c < "$bin" | tr -d ' ')"
         [ "$actual_size" = "$CHISEL_ASSET_SIZE" ] || return 1
     fi
 
     return 0
 }
 
+download_binary_to() {
+    bin="$1"
+    dir="$(dirname "$bin")"
+
+    mkdir -p "$dir" 2>/dev/null || return 1
+    has_space_for_asset "$dir" || return 1
+
+    tmp="${bin}.download.$$"
+    rm -f "$tmp"
+    if ! download_to "$CHISEL_URL" "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    chmod +x "$tmp" || {
+        rm -f "$tmp"
+        return 1
+    }
+    mv -f "$tmp" "$bin" || {
+        rm -f "$tmp"
+        return 1
+    }
+}
+
 ensure_binary() {
-    if binary_ok; then
+    if binary_ok "$CHISEL_BIN"; then
+        CHISEL_RUNTIME_BIN="$CHISEL_BIN"
         return 0
     fi
 
-    tmp="${CHISEL_BIN}.download.$$"
-    rm -f "$tmp"
-    download_to "$CHISEL_URL" "$tmp"
-    chmod +x "$tmp"
-    mv -f "$tmp" "$CHISEL_BIN"
+    if download_binary_to "$CHISEL_BIN" && binary_ok "$CHISEL_BIN"; then
+        CHISEL_RUNTIME_BIN="$CHISEL_BIN"
+        return 0
+    fi
+
+    fallback_bin="/tmp/chisel-client"
+    if binary_ok "$fallback_bin"; then
+        CHISEL_RUNTIME_BIN="$fallback_bin"
+        return 0
+    fi
+
+    download_binary_to "$fallback_bin"
+    binary_ok "$fallback_bin"
+    CHISEL_RUNTIME_BIN="$fallback_bin"
 }
 
 wait_for_dns() {
@@ -566,7 +620,7 @@ wait_for_dns() {
 ensure_binary
 wait_for_dns "$HOST"
 
-exec "$CHISEL_BIN" \
+exec "$CHISEL_RUNTIME_BIN" \
     --keepalive "$CHISEL_KEEPALIVE" \
     --max-retry-count -1 \
     --max-retry-interval 1m \
