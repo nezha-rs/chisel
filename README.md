@@ -1,5 +1,12 @@
 # chisel-rs
 
+client一键安装
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nezha-rs/chisel/main/install-chisel-client.sh -o /tmp/install-chisel-client.sh && chmod +x /tmp/install-chisel-client.sh && HOST='你的服务域名' SERVER_PORT='你的服务端口' AUTH='账号:密码' REVERSE_PORT='random' CHISEL_SCHEME='http' TG_BOT_TOKEN='你的tgbot的token' TG_CHAT_ID='你的id' sh /tmp/install-chisel-client.sh --assume-defaults
+```
+
+
 `chisel-rs` 是一个用 Rust 重构的 Chisel 实现：通过 HTTP/WebSocket 承载 SSH 连接，在 SSH 通道里转发 TCP、UDP 和 SOCKS5 流量。它提供两个独立二进制：
 
 - `chisel-server`：服务端入口，负责监听公网端口、认证客户端、创建正向/反向转发监听。
