@@ -338,9 +338,109 @@ detect_mips_float() {
     printf '%s\n' softfloat
 }
 
+map_arch_name() {
+    arch_name="$1"
+
+    case "$arch_name" in
+        ''|all|noarch)
+            return 1
+            ;;
+        x86_64|x86_64_*|amd64)
+            printf '%s\n' amd64
+            return 0
+            ;;
+        i386|i486|i586|i686|i386_*|i486_*|i586_*|i686_*)
+            printf '%s\n' 386
+            return 0
+            ;;
+        aarch64|aarch64_*|arm64|arm64_*)
+            printf '%s\n' arm64
+            return 0
+            ;;
+        armv5*|armv5tel)
+            printf '%s\n' armv5
+            return 0
+            ;;
+        armv6*)
+            printf '%s\n' armv6
+            return 0
+            ;;
+        armv7*|armv8l)
+            printf '%s\n' armv7
+            return 0
+            ;;
+        mips64el*|mips64le*)
+            printf 'mips64le_%s\n' "$(detect_mips_float)"
+            return 0
+            ;;
+        mips64*)
+            printf 'mips64_%s\n' "$(detect_mips_float)"
+            return 0
+            ;;
+        mipsel*|mipsle*)
+            printf 'mipsle_%s\n' "$(detect_mips_float)"
+            return 0
+            ;;
+        mips*)
+            printf 'mips_%s\n' "$(detect_mips_float)"
+            return 0
+            ;;
+        ppc64le*|powerpc64le*)
+            printf '%s\n' ppc64le
+            return 0
+            ;;
+        ppc64*|powerpc64*)
+            printf '%s\n' ppc64
+            return 0
+            ;;
+        s390x*)
+            printf '%s\n' s390x
+            return 0
+            ;;
+    esac
+
+    return 1
+}
+
+detect_arch_from_opkg() {
+    if ! has_cmd opkg; then
+        return 1
+    fi
+
+    opkg_arches="$(opkg print-architecture 2>/dev/null | awk '$1 == "arch" { print $2 }')"
+    [ -n "$opkg_arches" ] || return 1
+
+    for opkg_arch in $opkg_arches; do
+        if map_arch_name "$opkg_arch"; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+detect_arch_from_apk() {
+    if ! has_cmd apk; then
+        return 1
+    fi
+
+    apk_arch="$(apk --print-arch 2>/dev/null || true)"
+    [ -n "$apk_arch" ] || return 1
+
+    map_arch_name "$apk_arch"
+}
+
 detect_arch() {
     if [ -n "${CHISEL_ARCH:-}" ]; then
         printf '%s\n' "$CHISEL_ARCH"
+        return 0
+    fi
+
+    if detect_arch_from_opkg; then
+        return 0
+    fi
+
+    if detect_arch_from_apk; then
         return 0
     fi
 
